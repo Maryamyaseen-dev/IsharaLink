@@ -1,0 +1,22 @@
+# Python & Virtual Environment
+venv/
+env/
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Large Raw Video / Image Datasets (over GitHub limit)
+dataset/
+*.mp4
+*.avi
+
+# Cache & Temporary Audio files
+tts_cache/
+*.mp3
+*.wav
+
+# IDE & OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
