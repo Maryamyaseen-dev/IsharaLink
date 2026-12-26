@@ -1,0 +1,736 @@
+<!DOCTYPE html>
+<html lang="ur" dir="ltr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>IsharaLink - Professional PSL 3D Avatar Communication System</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Three.js CDN for 3D Avatar -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <!-- OrbitControls for Three.js -->
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Nastaliq+Urdu:wght@500;700&family=Inter:wght@400;500;600;700&display=swap');
+        .urdu-font {
+            font-family: 'Noto Nastaliq Urdu', 'Segoe UI', Tahoma, sans-serif;
+            direction: rtl;
+        }
+        .stream-container {
+            position: relative;
+            width: 100%;
+            min-height: 340px;
+            background: #000000;
+            border-radius: 0.85rem;
+            overflow: hidden;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        #video-stream {
+            width: 100%;
+            height: 100%;
+            max-height: 380px;
+            object-fit: contain;
+            transform: scaleX(-1); /* mirror like the original cv2.flip(1) feed */
+        }
+        #overlay-canvas {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+        }
+        #camera-note {
+            position: absolute;
+            inset: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            color: #94a3b8;
+            font-size: 14px;
+            padding: 0 24px;
+            background: rgba(0, 0, 0, 0.72);
+            z-index: 5;
+        }
+        #sentence-box {
+            line-height: 1.8;
+            word-break: break-word;
+            overflow-wrap: break-word;
+        }
+        #avatar-container {
+            width: 100%;
+            height: 340px;
+            background: radial-gradient(circle at center, #1e293b 0%, #090d16 100%);
+            border-radius: 0.85rem;
+            overflow: hidden;
+            position: relative;
+        }
+    </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen font-sans selection:bg-emerald-500 selection:text-slate-950">
+
+    <!-- Top Navigation Header -->
+    <header class="border-b border-slate-800/80 bg-slate-900/95 backdrop-blur sticky top-0 z-50 px-6 py-3.5 flex flex-wrap items-center justify-between gap-4">
+        <div class="flex items-center space-x-3.5">
+            <div class="w-11 h-11 rounded-2xl bg-gradient-to-tr from-emerald-500 via-teal-400 to-cyan-400 flex items-center justify-center font-extrabold text-2xl text-slate-950 shadow-lg shadow-emerald-500/25">
+                IL
+            </div>
+            <div>
+                <h1 class="text-xl font-bold tracking-tight flex items-center gap-2">
+                    IsharaLink <span class="urdu-font text-emerald-400 text-xl font-bold">اشارہ لنک</span>
+                </h1>
+                <p class="text-xs text-slate-400">Bidirectional Pakistan Sign Language (PSL) & 3D Avatar Assistive Platform</p>
+            </div>
+        </div>
+
+        <!-- System Status & Clinical Presets -->
+        <div class="flex items-center gap-3">
+            <button id="btn-toggle-hospital" class="px-4 py-1.5 rounded-xl text-xs font-bold bg-gradient-to-r from-rose-600 via-red-500 to-amber-500 hover:from-rose-500 hover:to-red-400 text-white shadow-lg shadow-rose-600/30 flex items-center gap-2 transition active:scale-95">
+                <span class="w-2 h-2 rounded-full bg-white animate-pulse"></span>
+                <span>🏥 Clinical Hospital Presets</span>
+            </button>
+            <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+                <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+                98.84% Native Model
+            </span>
+        </div>
+    </header>
+
+    <!-- CLINICAL HOSPITAL DIALOGUE DRAWER -->
+    <div id="hospital-panel" class="bg-gradient-to-r from-slate-900 via-rose-950/25 to-slate-900 border-b border-rose-900/40 px-6 py-3">
+        <div class="max-w-7xl mx-auto flex flex-col md:flex-row items-start md:items-center justify-between gap-3">
+            <div class="flex items-center gap-2">
+                <span class="px-2.5 py-0.5 rounded-md bg-rose-500/20 text-rose-300 font-bold text-[11px] uppercase tracking-wider">Doctor Counter</span>
+                <span class="text-xs font-medium text-slate-300">Click to ask clinical question (Avatar animates + Speaks Urdu):</span>
+            </div>
+            <div class="flex flex-wrap items-center gap-1.5">
+                <button onclick="triggerClinical('name', 'آپ کا نام کیا ہے؟')" class="px-3 py-1 bg-slate-800/90 hover:bg-rose-900/40 text-slate-200 hover:text-white rounded-lg text-xs font-medium border border-slate-700 transition">
+                    📋 نام کیا ہے؟
+                </button>
+                <button onclick="triggerClinical('pain', 'آپ کو کہاں درد ہے؟')" class="px-3 py-1 bg-slate-800/90 hover:bg-rose-900/40 text-slate-200 hover:text-white rounded-lg text-xs font-medium border border-slate-700 transition">
+                    🤕 کہاں درد ہے؟
+                </button>
+                <button onclick="triggerClinical('fever', 'کیا آپ کو بخار ہے؟')" class="px-3 py-1 bg-slate-800/90 hover:bg-rose-900/40 text-slate-200 hover:text-white rounded-lg text-xs font-medium border border-slate-700 transition">
+                    🔥 بخار ہے؟
+                </button>
+                <button onclick="triggerClinical('bp', 'بلڈ پریشر چیک کرنا ہے')" class="px-3 py-1 bg-slate-800/90 hover:bg-rose-900/40 text-slate-200 hover:text-white rounded-lg text-xs font-medium border border-slate-700 transition">
+                    💓 بلڈ پریشر
+                </button>
+                <button onclick="triggerClinical('medicine', 'یہ دوائی دن میں دو بار پانی کے ساتھ لیں')" class="px-3 py-1 bg-slate-800/90 hover:bg-rose-900/40 text-slate-200 hover:text-white rounded-lg text-xs font-medium border border-slate-700 transition">
+                    💊 دوائی لیں
+                </button>
+                <button onclick="triggerClinical('wait', 'براہ کرم تھوڑی دیر انتظار کریں')" class="px-3 py-1 bg-slate-800/90 hover:bg-rose-900/40 text-slate-200 hover:text-white rounded-lg text-xs font-medium border border-slate-700 transition">
+                    ⏳ انتظار کریں
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Main Dual-Screen Dashboard -->
+    <main class="max-w-7xl mx-auto p-4 sm:p-6 grid grid-cols-1 lg:grid-cols-2 gap-6">
+
+        <!-- ============================================== -->
+        <!-- LEFT PANEL: DEAF USER (Sign -> Urdu Speech) -->
+        <!-- ============================================== -->
+        <section class="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-2xl flex flex-col justify-between">
+            <div>
+                <!-- Section Title -->
+                <div class="flex items-center justify-between mb-4 pb-3 border-b border-slate-800">
+                    <div class="flex items-center gap-2.5">
+                        <span class="px-2.5 py-1 rounded-lg bg-emerald-500/20 text-emerald-400 font-bold text-xs uppercase tracking-wider">Deaf Patient</span>
+                        <h2 class="font-semibold text-slate-200">PSL Sign Recognition <span class="text-slate-400 text-sm">(اشارہ سے اردو ترجمہ)</span></h2>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <button onclick="toggleFullscreenStream()" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-medium border border-slate-700 flex items-center gap-1 transition">
+                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4"/></svg>
+                            <span>⛶ Fullscreen</span>
+                        </button>
+                        <span class="text-xs px-2.5 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 flex items-center gap-1.5">
+                            <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+                            Live Feed
+                        </span>
+                    </div>
+                </div>
+
+                <!-- Live camera: browser getUserMedia + MediaPipe Hands (was /video_feed) -->
+                <div id="stream-box" class="stream-container border border-slate-800 shadow-inner flex items-center justify-center">
+                    <video id="video-stream" autoplay playsinline muted></video>
+                    <canvas id="overlay-canvas"></canvas>
+                    <div id="camera-note">📷 Camera start ho raha hai… / Starting camera…</div>
+                </div>
+
+                <!-- Patient Clinical Quick Reply Chips -->
+                <div class="mt-3.5">
+                    <div class="text-[11px] font-semibold text-slate-400 uppercase tracking-wider mb-1.5 flex items-center justify-between">
+                        <span>Patient Quick Responses:</span>
+                        <span class="text-slate-500 text-[10px]">Click to speak instantly</span>
+                    </div>
+                    <div class="flex flex-wrap gap-1.5">
+                        <button onclick="patientQuickReply('جی ہاں، بالکل')" class="px-2.5 py-1 bg-emerald-950/40 hover:bg-emerald-900/60 text-emerald-300 rounded-lg text-xs font-semibold border border-emerald-800/40 transition">
+                            ✅ جی ہاں
+                        </button>
+                        <button onclick="patientQuickReply('جی نہیں')" class="px-2.5 py-1 bg-red-950/40 hover:bg-red-900/60 text-red-300 rounded-lg text-xs font-semibold border border-red-800/40 transition">
+                            ❌ جی نہیں
+                        </button>
+                        <button onclick="patientQuickReply('میرے سر میں شدید درد ہے')" class="px-2.5 py-1 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-lg text-xs font-semibold border border-slate-700 transition">
+                            🤕 سر درد
+                        </button>
+                        <button onclick="patientQuickReply('میرے پیٹ میں درد ہے')" class="px-2.5 py-1 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-lg text-xs font-semibold border border-slate-700 transition">
+                            🤢 پیٹ درد
+                        </button>
+                        <button onclick="patientQuickReply('مجھے تیز بخار ہے')" class="px-2.5 py-1 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-lg text-xs font-semibold border border-slate-700 transition">
+                            🔥 تیز بخار
+                        </button>
+                        <button onclick="patientQuickReply('بہت شکریہ ڈاکٹر صاحب')" class="px-2.5 py-1 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-lg text-xs font-semibold border border-slate-700 transition">
+                            🙏 شکریہ
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Joined Urdu Sentence Box -->
+                <div class="mt-3 bg-slate-950 border border-slate-800 rounded-xl p-3.5">
+                    <div class="flex items-center justify-between text-xs text-slate-400 mb-1">
+                        <span>Constructed Urdu Sentence <span class="urdu-font text-emerald-400">(مکمل لفظ / جملہ)</span></span>
+                        <span class="text-[11px] text-slate-500">Live Ligature Reshaping</span>
+                    </div>
+                    <div id="sentence-box" class="urdu-font text-2xl font-bold text-slate-100 min-h-[46px] flex items-center justify-end px-2 py-0.5 select-all">
+                        (کوئی لفظ نہیں)
+                    </div>
+                </div>
+
+                <!-- Text Control Buttons -->
+                <div class="grid grid-cols-4 gap-2 mt-2.5">
+                    <button onclick="apiAction('/api/add_letter')" class="py-2.5 px-3 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 shadow transition active:scale-95">
+                        ➕ Add Letter
+                    </button>
+                    <button onclick="apiAction('/api/add_space')" class="py-2.5 px-3 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition active:scale-95">
+                        ␣ Space
+                    </button>
+                    <button onclick="apiAction('/api/undo')" class="py-2.5 px-3 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition active:scale-95">
+                        ⌫ Delete
+                    </button>
+                    <button onclick="apiAction('/api/clear')" class="py-2.5 px-3 bg-slate-800 hover:bg-red-950/40 text-red-400 hover:text-red-300 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition active:scale-95">
+                        🗑️ Clear
+                    </button>
+                </div>
+            </div>
+
+            <!-- Speak Audio Button -->
+            <div class="mt-4 pt-3.5 border-t border-slate-800">
+                <button id="btn-vocalize" onclick="speakSentence()" class="w-full py-3.5 bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 font-bold rounded-xl flex items-center justify-center gap-2.5 shadow-lg shadow-emerald-500/20 text-base transition transform active:scale-95 cursor-pointer">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"/></svg>
+                    <span id="vocalize-label">Vocalize in Fluent Urdu (آواز سنیں)</span>
+                </button>
+            </div>
+        </section>
+
+
+        <!-- ======================================================= -->
+        <!-- RIGHT PANEL: 3D AVATAR & CLINICIAN (Speech -> 3D Signs) -->
+        <!-- ======================================================= -->
+        <section class="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-2xl flex flex-col justify-between">
+            <div>
+                <!-- Section Title -->
+                <div class="flex items-center justify-between mb-4 pb-3 border-b border-slate-800">
+                    <div class="flex items-center gap-2.5">
+                        <span class="px-2.5 py-1 rounded-lg bg-teal-500/20 text-teal-400 font-bold text-xs uppercase tracking-wider">Hearing Doctor</span>
+                        <h2 class="font-semibold text-slate-200">3D PSL Sign Demonstration <span class="text-slate-400 text-sm">(بول چال سے اشارہ)</span></h2>
+                    </div>
+                    <span id="avatar-status" class="text-xs px-2.5 py-0.5 rounded-full bg-slate-800 text-teal-400 border border-slate-700 flex items-center gap-1.5">
+                        <span class="w-1.5 h-1.5 rounded-full bg-teal-400"></span>
+                        Professional 3D Avatar
+                    </span>
+                </div>
+
+                <!-- Professional 3D Doctor Avatar WebGL Canvas Container -->
+                <div id="avatar-container" class="border border-slate-800 shadow-inner">
+                    <!-- Avatar Floating Overlay -->
+                    <div class="absolute top-3 left-3 bg-slate-950/85 backdrop-blur border border-slate-700/60 rounded-xl px-3 py-1.5 z-10 flex items-center gap-2">
+                        <span class="w-2 h-2 rounded-full bg-teal-400 animate-pulse"></span>
+                        <span class="text-[10px] uppercase font-semibold text-slate-400 tracking-wider">Status: </span>
+                        <span id="current-anim-label" class="text-xs font-bold text-teal-300">Ready (Idle Breathing)</span>
+                    </div>
+
+                    <!-- Orbit Instruction -->
+                    <div class="absolute bottom-2 right-3 text-[10px] text-slate-400 pointer-events-none z-10">
+                        Drag to rotate 3D view | Scroll to zoom
+                    </div>
+                </div>
+
+                <!-- Spoken Speech Recognition Box -->
+                <div class="mt-3.5 bg-slate-950 border border-slate-800 rounded-xl p-3.5">
+                    <div class="flex items-center justify-between text-xs text-slate-400 mb-1">
+                        <span>Doctor Spoken Urdu <span class="urdu-font text-teal-400">(ڈاکٹر کی بات چیت)</span></span>
+                        <span id="mic-indicator" class="text-[11px] text-slate-500">Mic Idle</span>
+                    </div>
+                    <div id="transcript-box" class="urdu-font text-xl sm:text-2xl font-bold text-slate-100 min-h-[46px] flex items-center justify-end px-2 py-0.5">
+                        (مائیک آن کریں اور بولیں...)
+                    </div>
+                </div>
+
+                <!-- Quick PSL Actions -->
+                <div class="mt-3">
+                    <div class="text-[11px] font-semibold text-slate-400 uppercase tracking-wider mb-1.5">Standard Signs:</div>
+                    <div class="flex flex-wrap gap-1.5">
+                        <button onclick="triggerSign('greet', 'السلام علیکم')" class="px-2.5 py-1 bg-slate-800 hover:bg-teal-900/40 text-teal-300 rounded-lg text-xs font-medium border border-slate-700 transition">
+                            السلام علیکم
+                        </button>
+                        <button onclick="triggerSign('doctor', 'ڈاکٹر')" class="px-2.5 py-1 bg-slate-800 hover:bg-teal-900/40 text-teal-300 rounded-lg text-xs font-medium border border-slate-700 transition">
+                            ڈاکٹر
+                        </button>
+                        <button onclick="triggerSign('water', 'پانی')" class="px-2.5 py-1 bg-slate-800 hover:bg-teal-900/40 text-teal-300 rounded-lg text-xs font-medium border border-slate-700 transition">
+                            پانی
+                        </button>
+                        <button onclick="triggerSign('thanks', 'شکریہ')" class="px-2.5 py-1 bg-slate-800 hover:bg-teal-900/40 text-teal-300 rounded-lg text-xs font-medium border border-slate-700 transition">
+                            شکریہ
+                        </button>
+                        <button onclick="triggerSign('allah', 'اللہ')" class="px-2.5 py-1 bg-slate-800 hover:bg-teal-900/40 text-teal-300 rounded-lg text-xs font-medium border border-slate-700 transition">
+                            اللہ (شہادت)
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Microphone Button for Doctor -->
+            <div class="mt-4 pt-3.5 border-t border-slate-800">
+                <button id="btn-mic" class="w-full py-3.5 bg-gradient-to-r from-teal-500 to-cyan-500 hover:from-teal-400 hover:to-cyan-400 text-slate-950 font-bold rounded-xl flex items-center justify-center gap-2.5 shadow-lg shadow-teal-500/20 text-base transition">
+                    <svg id="mic-icon" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 01-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z"/></svg>
+                    <span id="mic-label">Press to Speak Urdu (اردو میں بولیں)</span>
+                </button>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- Interactive Script -->
+    <script>
+        const sentenceBoxEl = document.getElementById("sentence-box");
+        const transcriptBoxEl = document.getElementById("transcript-box");
+
+        // ---------------------------------------------------------------
+        // Static build: sentence + TTS state now live in the browser
+        // (app.js). The original Flask /api/* calls are replaced 1:1 by
+        // window.ishara.* so every button keeps its exact old behaviour.
+        // ---------------------------------------------------------------
+        function apiAction(endpoint) {
+            if (window.ishara) window.ishara.action(endpoint);
+        }
+
+        window.patientQuickReply = function(replyText) {
+            if (window.ishara) window.ishara.quickReply(replyText);
+        };
+
+        window.speakSentence = function() {
+            const btn = document.getElementById("btn-vocalize");
+            const label = document.getElementById("vocalize-label");
+            const originalText = label.innerText;
+
+            btn.classList.add("ring-4", "ring-emerald-300", "scale-95");
+            label.innerText = "🔊 بول رہا ہے... (Speaking...)";
+
+            const spoken = (window.ishara && window.ishara.speakSentence()) || "السلام علیکم";
+            label.innerText = `🔊 آواز: "${spoken}"`;
+            setTimeout(() => {
+                label.innerText = originalText;
+                btn.classList.remove("ring-4", "ring-emerald-300", "scale-95");
+            }, 2200);
+        };
+
+        window.toggleFullscreenStream = function() {
+            const streamBox = document.getElementById("stream-box");
+            if (!document.fullscreenElement) {
+                if (streamBox.requestFullscreen) {
+                    streamBox.requestFullscreen();
+                } else if (streamBox.webkitRequestFullscreen) {
+                    streamBox.webkitRequestFullscreen();
+                }
+            } else {
+                if (document.exitFullscreen) {
+                    document.exitFullscreen();
+                }
+            }
+        };
+
+        // ==============================================================
+        // PROFESSIONAL STUDIO 3D DOCTOR AVATAR (DETAILED FINGERS & RIG)
+        // ==============================================================
+        const container = document.getElementById("avatar-container");
+        const scene = new THREE.Scene();
+        const camera3D = new THREE.PerspectiveCamera(42, container.clientWidth / container.clientHeight, 0.1, 100);
+        camera3D.position.set(0, 1.4, 2.3);
+
+        const renderer = new THREE.WebGLRenderer({antialias: true, alpha: true});
+        renderer.setSize(container.clientWidth, container.clientHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        container.appendChild(renderer.domElement);
+
+        const controls = new THREE.OrbitControls(camera3D, renderer.domElement);
+        controls.target.set(0, 1.2, 0);
+        controls.enablePan = false;
+        controls.minDistance = 1.3;
+        controls.maxDistance = 3.5;
+        controls.update();
+
+        // Cinematic Studio Lighting
+        scene.add(new THREE.AmbientLight(0xffffff, 0.7));
+
+        const keyLight = new THREE.DirectionalLight(0xffffff, 0.9);
+        keyLight.position.set(2, 4, 3);
+        keyLight.castShadow = true;
+        scene.add(keyLight);
+
+        const fillLight = new THREE.DirectionalLight(0x99f6e4, 0.4);
+        fillLight.position.set(-2, 2, 2);
+        scene.add(fillLight);
+
+        const rimLight = new THREE.PointLight(0x14b8a6, 1.4, 8);
+        rimLight.position.set(0, 2.5, -2);
+        scene.add(rimLight);
+
+        // Floor Shadow Disc
+        const floorGeo = new THREE.PlaneGeometry(3, 3);
+        const floorMat = new THREE.MeshBasicMaterial({color: 0x030712, transparent: true, opacity: 0.6});
+        const floor = new THREE.Mesh(floorGeo, floorMat);
+        floor.rotation.x = -Math.PI / 2;
+        floor.position.y = 0.4;
+        scene.add(floor);
+
+        // Build Studio Rigged Avatar Model
+        const avatarGroup = new THREE.Group();
+        scene.add(avatarGroup);
+
+        // Materials
+        const skinMat = new THREE.MeshStandardMaterial({color: 0xf3cfb3, roughness: 0.55, metalness: 0.05});
+        const coatMat = new THREE.MeshStandardMaterial({color: 0xf8fafc, roughness: 0.4}); // Doctor White Coat
+        const scrubMat = new THREE.MeshStandardMaterial({color: 0x0d9488, roughness: 0.5}); // Teal Scrubs
+        const stethMat = new THREE.MeshStandardMaterial({color: 0x334155, roughness: 0.3, metalness: 0.7}); // Stethoscope
+        const hairMat = new THREE.MeshStandardMaterial({color: 0x1e293b, roughness: 0.8});
+
+        // 1. Torso & Doctor Coat
+        const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.18, 0.7, 24), coatMat);
+        torso.position.y = 0.95;
+        avatarGroup.add(torso);
+
+        // Inner V-neck scrub shirt
+        const innerShirt = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.1, 0.25, 16), scrubMat);
+        innerShirt.position.set(0, 1.2, 0.14);
+        avatarGroup.add(innerShirt);
+
+        // 2. Neck & Head
+        const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.09, 0.14, 16), skinMat);
+        neck.position.y = 1.34;
+        avatarGroup.add(neck);
+
+        const headGroup = new THREE.Group();
+        headGroup.position.y = 1.5;
+        avatarGroup.add(headGroup);
+
+        const head = new THREE.Mesh(new THREE.SphereGeometry(0.155, 24, 24), skinMat);
+        headGroup.add(head);
+
+        // Hair
+        const hair = new THREE.Mesh(new THREE.SphereGeometry(0.162, 20, 20, 0, Math.PI * 2, 0, Math.PI * 0.55), hairMat);
+        hair.position.y = 0.02;
+        headGroup.add(hair);
+
+        // Facial Features: Eyes & Brows
+        const eyeMat = new THREE.MeshBasicMaterial({color: 0x0f172a});
+        const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.018, 12, 12), eyeMat);
+        eyeL.position.set(0.055, 0.02, 0.14);
+        headGroup.add(eyeL);
+
+        const eyeR = new THREE.Mesh(new THREE.SphereGeometry(0.018, 12, 12), eyeMat);
+        eyeR.position.set(-0.055, 0.02, 0.14);
+        headGroup.add(eyeR);
+
+        // 3. Stethoscope Draped Around Neck
+        const stethTorus = new THREE.Mesh(new THREE.TorusGeometry(0.15, 0.018, 12, 24, Math.PI * 1.2), stethMat);
+        stethTorus.rotation.x = Math.PI / 2 + 0.2;
+        stethTorus.position.set(0, 1.26, 0.02);
+        avatarGroup.add(stethTorus);
+
+        const chestPiece = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.015, 16), stethMat);
+        chestPiece.rotation.x = Math.PI / 2;
+        chestPiece.position.set(0.08, 0.95, 0.2);
+        avatarGroup.add(chestPiece);
+
+        // 4. Arms with Articulated Fingers
+        function buildHandMesh() {
+            const handGroup = new THREE.Group();
+            const palm = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.09, 0.028), skinMat);
+            palm.position.y = -0.045;
+            handGroup.add(palm);
+
+            // 5 Fingers with joint segments
+            const fingerGeo = new THREE.CylinderGeometry(0.009, 0.008, 0.065, 8);
+            const thumbGeo = new THREE.CylinderGeometry(0.011, 0.009, 0.05, 8);
+
+            // Thumb
+            const thumb = new THREE.Mesh(thumbGeo, skinMat);
+            thumb.position.set(0.045, -0.025, 0.015);
+            thumb.rotation.z = -0.6;
+            handGroup.add(thumb);
+
+            // 4 Fingers (Index, Middle, Ring, Pinky)
+            const offsets = [0.025, 0.008, -0.009, -0.026];
+            const heights = [0.065, 0.075, 0.068, 0.055];
+            handGroup.fingers = [];
+
+            for (let i = 0; i < 4; i++) {
+                const f = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.0075, heights[i], 8), skinMat);
+                f.position.set(offsets[i], -0.09 - heights[i] / 2, 0);
+                handGroup.add(f);
+                handGroup.fingers.push(f);
+            }
+            return handGroup;
+        }
+
+        // Right Arm Rig
+        const rShoulder = new THREE.Group();
+        rShoulder.position.set(-0.31, 1.24, 0);
+        avatarGroup.add(rShoulder);
+
+        const rUpperArm = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.055, 0.32, 16), coatMat);
+        rUpperArm.position.y = -0.16;
+        rShoulder.add(rUpperArm);
+
+        const rElbow = new THREE.Group();
+        rElbow.position.set(0, -0.32, 0);
+        rShoulder.add(rElbow);
+
+        const rForearm = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.048, 0.28, 16), skinMat);
+        rForearm.position.y = -0.14;
+        rElbow.add(rForearm);
+
+        const rHand = buildHandMesh();
+        rHand.position.set(0, -0.28, 0);
+        rElbow.add(rHand);
+
+        // Left Arm Rig
+        const lShoulder = new THREE.Group();
+        lShoulder.position.set(0.31, 1.24, 0);
+        avatarGroup.add(lShoulder);
+
+        const lUpperArm = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.055, 0.32, 16), coatMat);
+        lUpperArm.position.y = -0.16;
+        lShoulder.add(lUpperArm);
+
+        const lElbow = new THREE.Group();
+        lElbow.position.set(0, -0.32, 0);
+        lShoulder.add(lElbow);
+
+        const lForearm = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.048, 0.28, 16), skinMat);
+        lForearm.position.y = -0.14;
+        lElbow.add(lForearm);
+
+        const lHand = buildHandMesh();
+        lHand.position.set(0, -0.28, 0);
+        lElbow.add(lHand);
+
+        // Animation State Machine
+        let currentAnimation = "idle";
+        let animStartTime = 0;
+
+        function setIdlePose() {
+            rShoulder.rotation.set(0.12, 0, -0.15);
+            rElbow.rotation.set(0.2, 0, 0);
+            lShoulder.rotation.set(0.12, 0, 0.15);
+            lElbow.rotation.set(0.2, 0, 0);
+            headGroup.rotation.set(0, 0, 0);
+        }
+        setIdlePose();
+
+        function animateAvatar() {
+            requestAnimationFrame(animateAvatar);
+            const now = Date.now();
+            const t = (now - animStartTime) * 0.0032;
+
+            if (currentAnimation === "idle") {
+                // Subtle human breathing
+                torso.scale.x = 1 + Math.sin(now * 0.002) * 0.015;
+                torso.scale.z = 1 + Math.sin(now * 0.002) * 0.015;
+                headGroup.rotation.y = Math.sin(now * 0.001) * 0.04;
+            } else if (currentAnimation === "greet") {
+                // Respectful Islamic Greeting (Salaam): Right hand moves to forehead, head nods
+                const p = (Math.sin(t) + 1) / 2;
+                rShoulder.rotation.x = -1.9 * p;
+                rShoulder.rotation.z = 0.5 * p;
+                rElbow.rotation.x = 1.45 * p;
+                headGroup.rotation.x = 0.2 * p;
+            } else if (currentAnimation === "fever") {
+                // Fever: Hand feels forehead temperature
+                const p = (Math.sin(t*1.5) + 1) / 2;
+                rShoulder.rotation.x = -2.15;
+                rShoulder.rotation.z = 0.4;
+                rElbow.rotation.x = 1.8 + 0.15 * p;
+                headGroup.rotation.x = -0.15;
+            } else if (currentAnimation === "pain") {
+                // Pain: Hands gently vibrate near chest/stomach area
+                const shake = Math.sin(t * 10) * 0.12;
+                rShoulder.rotation.x = -1.2 + shake;
+                lShoulder.rotation.x = -1.2 - shake;
+                rElbow.rotation.x = 1.15;
+                lElbow.rotation.x = 1.15;
+            } else if (currentAnimation === "bp") {
+                // Blood Pressure: Right fingers touch left bicep
+                lShoulder.rotation.x = -0.85;
+                lElbow.rotation.x = 0.65;
+                rShoulder.rotation.x = -1.35;
+                rShoulder.rotation.z = -0.55;
+                rElbow.rotation.x = 1.45;
+            } else if (currentAnimation === "medicine") {
+                // Medicine: Hand moves towards mouth simulating taking pill
+                const p = (Math.sin(t * 1.8) + 1) / 2;
+                rShoulder.rotation.x = -1.7 - 0.25 * p;
+                rElbow.rotation.x = 1.65;
+            } else if (currentAnimation === "wait") {
+                // Wait: Palms flat pressing down calmly
+                const p = (Math.sin(t) + 1) / 2;
+                rShoulder.rotation.x = -0.75 - 0.2 * p;
+                lShoulder.rotation.x = -0.75 - 0.2 * p;
+                rElbow.rotation.x = 0.85;
+                lElbow.rotation.x = 0.85;
+            } else if (currentAnimation === "name") {
+                // Name sign: Right hand touches chest
+                const p = (Math.sin(t * 2) + 1) / 2;
+                rShoulder.rotation.x = -1.1 - 0.2 * p;
+                rShoulder.rotation.z = 0.35;
+                rElbow.rotation.x = 1.35;
+            } else if (currentAnimation === "allah") {
+                // Allah sign: Right index finger raised straight upward
+                rShoulder.rotation.x = -1.9;
+                rShoulder.rotation.z = 0.2;
+                rElbow.rotation.x = 0.6;
+                headGroup.rotation.x = -0.15;
+            } else if (currentAnimation === "water") {
+                // Water sign: 3 fingers near lips
+                const p = (Math.sin(t * 1.6) + 1) / 2;
+                rShoulder.rotation.x = -1.65 - 0.2 * p;
+                rElbow.rotation.x = 1.6;
+            } else if (currentAnimation === "doctor") {
+                // Doctor sign: Checking pulse on wrist
+                lShoulder.rotation.x = -0.95;
+                lElbow.rotation.x = 1.15;
+                rShoulder.rotation.x = -1.05;
+                rElbow.rotation.x = 1.35;
+                rElbow.rotation.z = -0.35;
+            } else if (currentAnimation === "thanks") {
+                // Thanks sign: Hand from chin outward
+                const p = (Math.sin(t) + 1) / 2;
+                rShoulder.rotation.x = -1.45 + 0.6 * p;
+                rElbow.rotation.x = 1.25 - 0.5 * p;
+            }
+
+            renderer.render(scene, camera3D);
+        }
+        animateAvatar();
+
+        window.addEventListener('resize', () => {
+            camera3D.aspect = container.clientWidth / container.clientHeight;
+            camera3D.updateProjectionMatrix();
+            renderer.setSize(container.clientWidth, container.clientHeight);
+        });
+
+        window.triggerSign = function(animName, label) {
+            currentAnimation = animName;
+            animStartTime = Date.now();
+            document.getElementById("current-anim-label").innerText = label;
+            document.getElementById("avatar-status").innerText = "Demonstrating: " + label;
+
+            setTimeout(() => {
+                currentAnimation = "idle";
+                setIdlePose();
+                document.getElementById("current-anim-label").innerText = "Ready (Idle Breathing)";
+                document.getElementById("avatar-status").innerText = "Professional 3D Avatar";
+            }, 6500);
+        };
+
+        window.triggerClinical = function(animName, urduText) {
+            transcriptBoxEl.innerText = urduText;
+            triggerSign(animName, urduText);
+            if (window.ishara) window.ishara.speak(urduText); /* was /api/tts */
+        };
+
+        // Urdu Speech Recognition for Doctor
+        const btnMic = document.getElementById("btn-mic");
+        const micLabel = document.getElementById("mic-label");
+        const micIndicator = document.getElementById("mic-indicator");
+
+        let recognition = null;
+        let isListening = false;
+
+        if ('webkitSpeechRecognition' in window || 'SpeechRecognition' in window) {
+            const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+            recognition = new SpeechRec();
+            recognition.continuous = false;
+            recognition.interimResults = false;
+            recognition.lang = 'ur-PK';
+
+            recognition.onstart = () => {
+                isListening = true;
+                micLabel.innerText = "Listening... (بولیں، سن رہا ہے)";
+                micIndicator.innerText = "Listening 🎙️";
+                micIndicator.classList.add("text-emerald-400");
+                btnMic.classList.add("ring-4", "ring-teal-500/50");
+            };
+
+            recognition.onresult = (event) => {
+                const spokenText = event.results[0][0].transcript;
+                transcriptBoxEl.innerText = spokenText;
+
+                let matchedAnim = "greet";
+                if (spokenText.includes("درد") || spokenText.includes("تکلیف")) matchedAnim = "pain";
+                else if (spokenText.includes("بخار") || spokenText.includes("ٹمپریچر")) matchedAnim = "fever";
+                else if (spokenText.includes("بلڈ پریشر") || spokenText.includes("بی پی")) matchedAnim = "bp";
+                else if (spokenText.includes("دوائی") || spokenText.includes("گولی")) matchedAnim = "medicine";
+                else if (spokenText.includes("انتظار") || spokenText.includes("بیٹھیں")) matchedAnim = "wait";
+                else if (spokenText.includes("نام")) matchedAnim = "name";
+                else if (spokenText.includes("پانی")) matchedAnim = "water";
+                else if (spokenText.includes("ڈاکٹر")) matchedAnim = "doctor";
+                else if (spokenText.includes("اللہ")) matchedAnim = "allah";
+                else if (spokenText.includes("شکریہ")) matchedAnim = "thanks";
+
+                triggerSign(matchedAnim, spokenText);
+            };
+
+            recognition.onerror = () => { resetMicUI(); };
+            recognition.onend = () => { resetMicUI(); };
+        } else {
+            micLabel.innerText = "Speech API Not Supported";
+        }
+
+        function resetMicUI() {
+            isListening = false;
+            micLabel.innerText = "Press to Speak Urdu (اردو میں بولیں)";
+            micIndicator.innerText = "Mic Idle";
+            micIndicator.classList.remove("text-emerald-400");
+            btnMic.classList.remove("ring-4", "ring-teal-500/50");
+        }
+
+        btnMic.onclick = () => {
+            if (!recognition) return;
+            if (!isListening) {
+                recognition.start();
+            } else {
+                recognition.stop();
+            }
+        };
+
+        document.getElementById("btn-toggle-hospital").onclick = () => {
+            const panel = document.getElementById("hospital-panel");
+            panel.classList.toggle("hidden");
+        };
+
+    </script>
+
+    <!-- MediaPipe Hands (browser WASM) - replaces server-side OpenCV/MediaPipe -->
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/hands.js" crossorigin="anonymous"></script>
+    <!-- Camera + in-browser model inference + local sentence/TTS state -->
+    <script src="app.js"></script>
+    <link rel="icon" href="data:,">
+</body>
+</html>
