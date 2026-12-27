@@ -22,6 +22,44 @@
   const note = document.getElementById("camera-note");
   const ctx = canvas.getContext("2d");
 
+  // ---- diagnostics (visible on-screen so failures are never silent) ------
+  const diag = {
+    cam: "init",
+    mp: "init",
+    model: "loading",
+    lastResultsAt: 0,
+    resultsCount: 0,
+    fps: 0,
+    handPts: 0,
+    err: "",
+  };
+  const pill = document.createElement("div");
+  pill.id = "diag-pill";
+  pill.style.cssText =
+    "position:absolute;left:10px;bottom:10px;z-index:6;background:rgba(2,6,23,.88);" +
+    "border:1px solid #334155;border-radius:8px;padding:6px 10px;" +
+    "font:11px/1.55 ui-monospace,Consolas,monospace;color:#cbd5e1;" +
+    "pointer-events:none;white-space:pre-wrap;max-width:92%";
+  note.parentElement.appendChild(pill);
+
+  function renderDiag() {
+    const age = diag.lastResultsAt ? Math.round((Date.now() - diag.lastResultsAt) / 1000) : "-";
+    let txt =
+      "CAM " + diag.cam + "\n" +
+      "MP " + diag.mp + (diag.fps ? " (" + diag.fps + "/s)" : "") +
+        (diag.lastResultsAt ? " last:" + age + "s" : "") + "\n" +
+      "MODEL " + diag.model + " | HAND " + (diag.handPts ? diag.handPts + " pts" : "none");
+    if (diag.err) txt += "\nERR " + diag.err.slice(0, 120);
+    pill.innerText = txt;
+    pill.style.color = diag.err || diag.mp.indexOf("FAIL") === 0 || diag.model.indexOf("FAIL") === 0
+      ? "#fca5a5" : "#cbd5e1";
+  }
+  setInterval(renderDiag, 500);
+  renderDiag();
+
+  let fpsWindowStart = Date.now();
+  let fpsWindowCount = 0;
+
   // ---- shared state (was the Flask global `state`) -----------------------
   const state = {
     active_sign: "Waiting for hand...",
@@ -167,8 +205,13 @@
         urduChars[k] = parts.length > 1 ? parts[parts.length - 1] : String(labels[k]);
       }
       console.log("[IsharaLink] model loaded:", m.layers.map((l) => l.b.length).join("->"));
+      diag.model = "ok";
     })
-    .catch((e) => console.error("[IsharaLink] model load failed:", e));
+    .catch((e) => {
+      console.error("[IsharaLink] model load failed:", e);
+      diag.model = "FAIL " + (e && e.message ? e.message : e);
+      diag.err = "model load failed";
+    });
 
   // ---- feature extraction (exact port of record_landmarks.py) ------------
   function extractNormalizedLandmarks(landmarks) {
@@ -182,8 +225,8 @@
     const feats = new Float64Array(63);
     for (let i = 0; i < 21; i++) {
       let rx = landmarks[i].x - wrist.x;
-      const ry = landmarks[i].y - wrist.y;
-      const rz = landmarks[i].z - wrist.z;
+      let ry = landmarks[i].y - wrist.y;
+      let rz = landmarks[i].z - wrist.z;
       if (palmSize > 0) { rx /= palmSize; ry /= palmSize; rz /= palmSize; }
       // Training frames were cv2.flip(1)-mirrored, so X must be negated to
       // land in the same distribution the model learned from.
@@ -309,6 +352,18 @@
   function onResults(results) {
     const lms = results.multiHandLandmarks && results.multiHandLandmarks[0];
 
+    // diagnostics: is the MediaPipe pipeline actually producing frames?
+    diag.lastResultsAt = Date.now();
+    diag.resultsCount++;
+    fpsWindowCount++;
+    if (Date.now() - fpsWindowStart >= 1000) {
+      diag.fps = fpsWindowCount;
+      fpsWindowCount = 0;
+      fpsWindowStart = Date.now();
+    }
+    if (diag.mp.indexOf("FAIL") !== 0) diag.mp = "ok";
+    diag.handPts = lms ? lms.length : 0;
+
     if (lms && model) {
       const feats = extractNormalizedLandmarks(lms);
       const preds = forwardPass(feats);
@@ -342,8 +397,11 @@
     busy = true;
     try {
       await hands.send({ image: video });
+      if (diag.err.indexOf("frame") === 0) diag.err = "";
     } catch (e) {
       console.warn("[IsharaLink] frame skipped:", e);
+      diag.err = "frame: " + (e && e.message ? e.message : String(e)).slice(0, 110);
+      diag.mp = "FAIL send";
     }
     busy = false;
   }
@@ -356,10 +414,16 @@
       });
       video.srcObject = stream;
       await video.play();
-      note.style.display = "none";
       camReady = true;
+      diag.cam = "ON " + (video.videoWidth || "?") + "x" + (video.videoHeight || "?");
+      if (hands) {
+        note.style.display = "none";
+      }
+      // show the HUD immediately, even before MediaPipe's first result
+      draw(null);
       processLoop();
     } catch (e) {
+      diag.cam = "FAIL " + (e && e.name ? e.name : e);
       note.innerText =
         "📷 Camera permission chahiye / camera access required — " +
         "browser me permission allow karein, phir page reload karein. " +
@@ -370,23 +434,41 @@
 
   function initHands() {
     if (typeof Hands === "undefined") {
+      diag.mp = "FAIL CDN not loaded";
+      diag.err = "MediaPipe script failed to load (check internet/CDN)";
       note.innerText = "⚠️ MediaPipe Hands CDN load nahi hua — internet connection check karein aur page reload karein.";
       return;
     }
-    hands = new Hands({
-      locateFile: (file) =>
-        "https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/" + file,
-    });
-    hands.setOptions({
-      maxNumHands: 1,
-      modelComplexity: 0,
-      minDetectionConfidence: 0.65,
-      minTrackingConfidence: 0.65,
-    });
-    hands.onResults(onResults);
+    try {
+      hands = new Hands({
+        locateFile: (file) =>
+          "https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/" + file,
+      });
+      hands.setOptions({
+        maxNumHands: 1,
+        // modelComplexity 1 (full model): lite model (0) returned 0 hand
+        // detections on real palm photos in browser tests — do not lower.
+        modelComplexity: 1,
+        minDetectionConfidence: 0.5,
+        minTrackingConfidence: 0.5,
+      });
+      hands.onResults(onResults);
+      diag.mp = "loading assets...";
+    } catch (e) {
+      diag.mp = "FAIL init";
+      diag.err = "Hands init: " + (e && e.message ? e.message : String(e));
+    }
   }
 
   initHands();
   startCamera();
   renderSentence();
+
+  // ---- test hooks (used by automated verification, harmless in prod) -----
+  window.ishara._diag = diag;
+  window.ishara._sendImage = async function (el) {
+    if (!hands) return "no-hands";
+    await hands.send({ image: el });
+    return "sent";
+  };
 })();
